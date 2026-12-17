@@ -310,6 +310,7 @@
     };
 </script>
 
+<input type="hidden" id="interview-csrf" value="{{ csrf_token }}">
 <script src="{% static 'js/ai/interview_live.js' %}?v=20260424b"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
@@ -335,7 +336,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
             }
 
-            const res = await fetch("/ai/voice/next/", {
+            const res = await interviewFetch("/ai/voice/next/", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ session_id: window.SESSION_ID, text: "__START__" })

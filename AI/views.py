@@ -1,6 +1,6 @@
 from django.shortcuts import render, redirect
 from django.http import JsonResponse, HttpResponse
-from django.views.decorators.csrf import csrf_exempt
+from .access import owned_session, session_post
 from django.views.decorators.http import require_GET, require_POST
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -56,20 +56,22 @@ client = OpenAI(
     api_key=settings.OPENAI_API_KEY,
     max_retries=int(os.getenv("OPENAI_MAX_RETRIES", "2")),
     timeout=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "45")),
-)
+) if settings.OPENAI_API_KEY else None
 
 # ---------------- LANDING ----------------
 def ai_mock_interview_landing(request):
     return render(request, "ai/ai_mock_interview.html")
 
+@login_required
 def ai_interview_select(request):
     return render(request, "ai/ai_interview_select.html")
 
+@login_required
 def interview_config(request, interview_type):
     return redirect("ai-interview-select")
 
 # ---------------- START ----------------
-@csrf_exempt
+@login_required
 @require_POST
 def start_interview(request):
     interview_type = request.POST.get("interview_type")
@@ -84,6 +86,10 @@ def start_interview(request):
     interviewer_style = request.POST.get("interviewer_style") or "balanced"
     warmup = request.POST.get("warmup") in ["1", "on", "true", True]
 
+    if not interview_type or len(interview_type)>50 or not question_count.isascii() or not question_count.isdigit() or len(question_count)>2 or not 1 <= int(question_count) <= 50:
+        return JsonResponse({"error":"Invalid interview settings"},status=400)
+    for key in ("speech_metrics","face_metrics","transcripts","feedback_data"):
+        request.session.pop(key, None)
     session = InterviewSession.objects.create(
         user=request.user if request.user.is_authenticated else None,
         interview_type=interview_type
@@ -105,16 +111,13 @@ def start_interview(request):
     return redirect("ai-interview-live")
 
 # ---------------- LIVE ----------------
+@login_required
 def ai_interview_live(request):
     session_id = request.session.get("interview_session_id")
     if not session_id:
         return redirect("ai-mock-interview")
 
-    # Verify session exists in DB
-    try:
-        InterviewSession.objects.get(id=session_id)
-    except InterviewSession.DoesNotExist:
-        return redirect("ai-mock-interview")
+    owned_session(request, session_id)
 
     # ✅ Dynamic user name
     if request.user.is_authenticated:
@@ -143,10 +146,13 @@ def ai_interview_live(request):
     })
 
 # ---------------- STT ----------------
-@csrf_exempt
+@login_required
 @require_POST
 def stt_transcribe(request):
+    owned_session(request, request.session.get("interview_session_id"))
     audio = request.FILES.get("audio")
+    if audio and audio.size > 10 * 1024 * 1024:
+        return JsonResponse({"error":"Audio too large"},status=413)
     if not audio:
         return JsonResponse({"error": "No audio"}, status=400)
 
@@ -186,16 +192,17 @@ def stt_transcribe(request):
 import json
 from .services import generate_feedback
 
-@csrf_exempt
+@login_required
 @require_POST
+@session_post
 def finish_interview(request):
-    data = json.loads(request.body)
+    data = request.payload
     session_id = data.get("session_id")
     speech_metrics = data.get("speech_metrics") or {}
     face_metrics = data.get("face_metrics") or {}
     transcripts = data.get("transcripts") or []
 
-    session = InterviewSession.objects.get(id=session_id)
+    session = owned_session(request, session_id)
 
     ai_response = generate_feedback(session)
 
@@ -214,7 +221,9 @@ def finish_interview(request):
     })
 
 # ---------------- FEEDBACK ----------------
+@login_required
 def interview_feedback_page(request, session_id):
+    owned_session(request, session_id)
     feedback = request.session.get("feedback_data", {})
     speech_metrics = request.session.get("speech_metrics", {})
     face_metrics = request.session.get("face_metrics", {})
@@ -267,8 +276,9 @@ def _build_question_answer_pairs(session):
     return pairs
 
 
+@login_required
 def interview_feedback_details(request, session_id):
-    session = InterviewSession.objects.get(id=session_id)
+    session = owned_session(request, session_id)
     feedback = request.session.get("feedback_data", {})
     qa_pairs = _build_question_answer_pairs(session)
     speech_metrics = request.session.get("speech_metrics", {})
@@ -336,9 +346,10 @@ def interview_feedback_details(request, session_id):
     })
 
 
+@login_required
 @require_GET
 def reference_answer(request, session_id, question_index):
-    session = InterviewSession.objects.get(id=session_id)
+    session = owned_session(request, session_id)
     messages = list(session.messages.order_by("created_at"))
 
     questions = []
@@ -374,7 +385,7 @@ def reference_answer(request, session_id, question_index):
 
 @login_required
 def download_feedback_pdf(request, session_id):
-    session = InterviewSession.objects.get(id=session_id)
+    session = owned_session(request, session_id)
     feedback = request.session.get("feedback_data", {})
     qa_pairs = _build_question_answer_pairs(session)
     speech_metrics = request.session.get("speech_metrics", {})

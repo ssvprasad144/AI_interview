@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><title>Interview sign in</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<main style="font:1rem system-ui;margin:10vh auto;max-width:24rem"><h1>Interview sign in</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next|default:'/' }}"><button>Sign in</button></form></main></html>
