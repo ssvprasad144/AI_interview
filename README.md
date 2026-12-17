@@ -50,8 +50,10 @@ Preparing the application for production hosting with Gunicorn, WhiteNoise and e
 ```bash
 git clone https://github.com/ssvprasad144/AI_interview.git
 cd AI_interview
+export DJANGO_DEBUG=1  # local development only
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py createsuperuser
 python manage.py runserver
 ```
 
@@ -63,3 +65,7 @@ Set the required environment variables before enabling OpenAI-powered functional
 Full-Stack Developer · AI Integration · Backend Engineering
 
 GitHub: https://github.com/ssvprasad144
+
+
+## Deployment checklist
+Set DJANGO_SECRET_KEY and DJANGO_ALLOWED_HOSTS, leave DJANGO_DEBUG off and serve over HTTPS. Without OPENAI_API_KEY the read-only preview remains available. Live interviews require a Django login. Provision users through the admin site.

@@ -1,3 +1,10 @@
+function interviewFetch(url, options = {}) {
+    const headers = new Headers(options.headers);
+    if (new URL(url, location.href).origin === location.origin) {
+        headers.set("X-CSRFToken", document.getElementById("interview-csrf").value);
+    }
+    return window.fetch(url, {...options, headers});
+}
 document.addEventListener("DOMContentLoaded", () => {
 
     /* ================= CORE STATE ================= */
@@ -327,7 +334,7 @@ document.addEventListener("DOMContentLoaded", () => {
             startTimer();
 
             if (!introCompleted) {
-                const introRes = await fetch("/ai/voice/next/", {
+                const introRes = await interviewFetch("/ai/voice/next/", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ session_id: SESSION_ID, text: "__START__" })
@@ -1262,7 +1269,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const timeout = setTimeout(() => controller.abort(), timeoutMs);
         const mergedOptions = { ...options, signal: controller.signal };
-        return fetch(url, mergedOptions).finally(() => clearTimeout(timeout));
+        return interviewFetch(url, mergedOptions).finally(() => clearTimeout(timeout));
     }
 
     /* ================= FINISH INTERVIEW (CENTRAL) ================= */
@@ -1317,7 +1324,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setAIState("idle");
 
         try {
-            const res = await fetch("/ai/finish/", {
+            const res = await interviewFetch("/ai/finish/", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -1634,7 +1641,7 @@ document.addEventListener("DOMContentLoaded", () => {
             submitCodeBtn.disabled = true;
             showActionToast("Submitting code...");
             try {
-                const res = await fetch("/ai/submit_code/", {
+                const res = await interviewFetch("/ai/submit_code/", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -1644,7 +1651,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     })
                 });
                 const data = await res.json();
-                showActionToast(data.message || "Code submitted.");
+                showActionToast(res.ok ? data.message : (data.error || "Code submit failed"));
                 // Optionally show follow-up question or feedback
             } catch {
                 showActionToast("Code submit failed");
@@ -1672,11 +1679,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
 
                 // Call submit_code endpoint (evaluate/save)
-                await fetch("/ai/submit_code/", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ session_id: SESSION_ID, question_index: questionIndex, code: codeInput.value })
-                });
+                // The next-question request records this answer once.
 
                 // Now send the code as the user's answer to advance the interview
                 const res = await fetchWithTimeout("/ai/voice/next/", {

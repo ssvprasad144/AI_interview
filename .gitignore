@@ -10,3 +10,4 @@ staticfiles/
 .coverage
 htmlcov/
 .DS_Store
+ai_summaries/
